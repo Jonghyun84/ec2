@@ -4,33 +4,24 @@ import numpy as np
 import time
 import datetime
 
-# ──────────────────────────────────────────────
-# 세션 상태 초기화
-# ──────────────────────────────────────────────
 def init_session_state():
     defaults = {
         'logged_in': False,
         'username': '',
-        'student_id': '20240001',  # 학번
-        'student_name': '홍길동',   # 이름
+        'student_id': '2023204013',
+        'student_name': '원종현',
         'quiz_answers': {},
         'quiz_submitted': False,
         'quiz_score': 0,
         'mbti_result': '',
-        'email': '',
-        'email_error': '',
     }
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
 
 
-# ──────────────────────────────────────────────
-# 캐싱
-# ──────────────────────────────────────────────
 @st.cache_data
 def load_quiz_data():
-    """퀴즈 데이터를 로드합니다. (캐싱 적용)"""
     data = {
         'question': [
             '파티나 모임에서 나는?',
@@ -69,7 +60,6 @@ def load_quiz_data():
 
 @st.cache_data
 def load_mbti_descriptions():
-    """MBTI 유형별 설명 데이터 (캐싱 적용)"""
     return {
         'ENFP': ('활동가', '열정적이고 창의적인 자유로운 영혼'),
         'INTJ': ('전략가', '상상력이 풍부하고 전략적인 사상가'),
@@ -90,11 +80,7 @@ def load_mbti_descriptions():
     }
 
 
-# ──────────────────────────────────────────────
-# 콜백 함수들
-# ──────────────────────────────────────────────
 def logout_callback():
-    """로그아웃 콜백"""
     st.session_state.logged_in = False
     st.session_state.username = ''
     st.session_state.quiz_answers = {}
@@ -102,19 +88,7 @@ def logout_callback():
     st.session_state.mbti_result = ''
 
 
-def reset_quiz_callback():
-    """퀴즈 초기화 콜백"""
-    st.session_state.quiz_answers = {}
-    st.session_state.quiz_submitted = False
-    st.session_state.quiz_score = 0
-    st.session_state.mbti_result = ''
-
-
-# ──────────────────────────────────────────────
-# MBTI 결과 계산
-# ──────────────────────────────────────────────
 def calculate_mbti(answers, quiz_data):
-    """퀴즈 답변을 바탕으로 MBTI 유형을 계산합니다."""
     scores = {'E': 0, 'I': 0, 'S': 0, 'N': 0, 'T': 0, 'F': 0, 'J': 0, 'P': 0}
 
     for idx, row in enumerate(quiz_data.itertuples(index=False)):
@@ -135,11 +109,7 @@ def calculate_mbti(answers, quiz_data):
     return mbti, scores
 
 
-# ──────────────────────────────────────────────
-# 로그인 화면
-# ──────────────────────────────────────────────
 def render_login():
-    # 학번과 이름 표시
     st.header("MBTI 성격 유형 테스트")
     st.subheader(f"학번: {st.session_state.student_id} | 이름: {st.session_state.student_name}")
     st.divider()
@@ -169,17 +139,12 @@ def render_login():
             st.info("테스트 계정: admin / password")
 
 
-# ──────────────────────────────────────────────
-# 사이드바
-# ──────────────────────────────────────────────
 def render_sidebar():
     st.sidebar.title("MBTI 테스트")
     st.sidebar.write(f"환영합니다, **{st.session_state.username}**님!")
     st.sidebar.divider()
 
-    # 세션 정보
     st.sidebar.subheader("세션 정보")
-
     answered = len(st.session_state.quiz_answers)
     st.sidebar.metric("답변 완료", f"{answered}문항")
 
@@ -187,18 +152,12 @@ def render_sidebar():
         st.sidebar.success(f"결과: {st.session_state.mbti_result}")
 
     st.sidebar.divider()
-
-    # 로그아웃 버튼
     st.sidebar.button("로그아웃", on_click=logout_callback)
 
 
-# ──────────────────────────────────────────────
-# 탭 1: 퀴즈
-# ──────────────────────────────────────────────
 def render_quiz_tab(quiz_data):
     st.header("성격 유형 테스트")
 
-    # 진행률 표시
     answered = len(st.session_state.quiz_answers)
     total = len(quiz_data)
     progress_val = answered / total if total > 0 else 0
@@ -208,7 +167,6 @@ def render_quiz_tab(quiz_data):
 
     st.divider()
 
-    # 퀴즈 문항
     for idx, row in enumerate(quiz_data.itertuples(index=False)):
         with st.expander(f"Q{idx+1}. {row.question}", expanded=(idx < 3)):
             st.write(f"**A. {row.option_E}**")
@@ -231,44 +189,34 @@ def render_quiz_tab(quiz_data):
 
     st.divider()
 
-    col_submit, col_reset = st.columns([3, 1])
-    with col_submit:
-        if st.button("결과 확인하기", use_container_width=True):
-            unanswered = [i for i in range(total) if f'q_{i}' not in st.session_state.quiz_answers
-                          or st.session_state.quiz_answers[f'q_{i}'] == '-- 선택하세요 --']
-            if unanswered:
-                st.warning(f"아직 {len(unanswered)}개 문항에 답하지 않았습니다: {[f'Q{i+1}' for i in unanswered]}")
-            else:
-                # 진행 상황 표시
-                with st.status("결과를 분석 중입니다...", expanded=True) as status:
-                    st.write("답변 수집 중...")
-                    time.sleep(0.7)
-                    st.write("성격 유형 분석 중...")
-                    time.sleep(0.7)
-                    mbti, scores = calculate_mbti(st.session_state.quiz_answers, quiz_data)
-                    st.write(f"분석 완료: {mbti}")
-                    time.sleep(0.3)
-                    status.update(label="분석 완료!", state="complete")
+    if st.button("결과 확인하기", use_container_width=True):
+        unanswered = [i for i in range(total) if f'q_{i}' not in st.session_state.quiz_answers
+                      or st.session_state.quiz_answers[f'q_{i}'] == '-- 선택하세요 --']
+        if unanswered:
+            st.warning(f"아직 {len(unanswered)}개 문항에 답하지 않았습니다: {[f'Q{i+1}' for i in unanswered]}")
+        else:
+            with st.status("결과를 분석 중입니다...", expanded=True) as status:
+                st.write("답변 수집 중...")
+                time.sleep(0.7)
+                st.write("성격 유형 분석 중...")
+                time.sleep(0.7)
+                mbti, scores = calculate_mbti(st.session_state.quiz_answers, quiz_data)
+                st.write(f"분석 완료: {mbti}")
+                time.sleep(0.3)
+                status.update(label="분석 완료!", state="complete")
 
-                st.session_state.quiz_submitted = True
-                st.session_state.mbti_result = mbti
-                st.session_state.quiz_score = scores
-                st.rerun()
-
-    with col_reset:
-        st.button("초기화", on_click=reset_quiz_callback, use_container_width=True)
+            st.session_state.quiz_submitted = True
+            st.session_state.mbti_result = mbti
+            st.session_state.quiz_score = scores
+            st.rerun()
 
 
-# ──────────────────────────────────────────────
-# 탭 2: 결과
-# ──────────────────────────────────────────────
 def render_result_tab():
     st.header("나의 MBTI 결과")
 
     if not st.session_state.quiz_submitted:
         st.info("아직 퀴즈를 완료하지 않았습니다. '퀴즈' 탭에서 테스트를 완료해주세요.")
 
-        # 수식 표시
         st.subheader("MBTI 계산 방식")
         st.latex(r'''
             \text{MBTI} = \underbrace{E/I}_{\text{에너지}} \cdot
@@ -283,12 +231,10 @@ def render_result_tab():
     descriptions = load_mbti_descriptions()
     info = descriptions.get(mbti, ('알 수 없음', '분석 중...'))
 
-    # 결과 표시
     st.subheader(f"당신의 MBTI 유형은: {mbti}")
     st.write(f"**{info[0]}** - {info[1]}")
     st.divider()
 
-    # 성향 점수 분포 (알파벳만 표시)
     st.subheader("성향 점수 분포")
 
     col1, col2, col3, col4 = st.columns(4)
@@ -305,7 +251,6 @@ def render_result_tab():
 
     st.divider()
 
-    # 상세 점수 (100분위로 비교)
     st.subheader("상세 점수")
     for d1, d2 in dimensions:
         s1 = scores.get(d1, 0)
@@ -316,9 +261,6 @@ def render_result_tab():
         st.write(f"**{d1} vs {d2}**: {pct1}% vs {pct2}%")
 
 
-# ──────────────────────────────────────────────
-# 탭 3: MBTI 정보
-# ──────────────────────────────────────────────
 def render_info_tab():
     st.header("MBTI 유형 안내")
 
@@ -327,7 +269,6 @@ def render_info_tab():
     개인의 성격 유형을 16가지로 분류하는 도구입니다.
     """)
 
-    # 수식으로 16가지 표현
     st.subheader("16가지 유형의 조합 원리")
     st.latex(r'''
         2^4 = 16 \text{ (유형)}
@@ -353,58 +294,38 @@ def render_info_tab():
 
     st.divider()
 
-    # 네 가지 차원 설명
     st.subheader("네 가지 차원")
     tab_ei, tab_sn, tab_tf, tab_jp = st.tabs(["E / I", "S / N", "T / F", "J / P"])
 
     with tab_ei:
         st.write("**E (외향형) - Extraversion**")
-        st.write("- 외부 세계에서 에너지를 얻음")
-        st.write("- 사교적이고 활동적")
-        st.write("- 행동 후 사고")
+        st.write("- 외부 세계에서 에너지를 얻음\n- 사교적이고 활동적\n- 행동 후 사고")
         st.divider()
         st.write("**I (내향형) - Introversion**")
-        st.write("- 내면 세계에서 에너지를 얻음")
-        st.write("- 조용하고 신중함")
-        st.write("- 사고 후 행동")
+        st.write("- 내면 세계에서 에너지를 얻음\n- 조용하고 신중함\n- 사고 후 행동")
 
     with tab_sn:
         st.write("**S (감각형) - Sensing**")
-        st.write("- 현실적, 실용적")
-        st.write("- 세부사항에 집중")
-        st.write("- 경험을 중시")
+        st.write("- 현실적, 실용적\n- 세부사항에 집중\n- 경험을 중시")
         st.divider()
         st.write("**N (직관형) - Intuition**")
-        st.write("- 미래 지향적, 창의적")
-        st.write("- 큰 그림에 집중")
-        st.write("- 가능성을 중시")
+        st.write("- 미래 지향적, 창의적\n- 큰 그림에 집중\n- 가능성을 중시")
 
     with tab_tf:
         st.write("**T (사고형) - Thinking**")
-        st.write("- 논리적, 분석적")
-        st.write("- 객관성 중시")
-        st.write("- 원칙과 공정성")
+        st.write("- 논리적, 분석적\n- 객관성 중시\n- 원칙과 공정성")
         st.divider()
         st.write("**F (감정형) - Feeling**")
-        st.write("- 공감 능력 뛰어남")
-        st.write("- 조화와 배려 중시")
-        st.write("- 사람 중심")
+        st.write("- 공감 능력 뛰어남\n- 조화와 배려 중시\n- 사람 중심")
 
     with tab_jp:
         st.write("**J (판단형) - Judging**")
-        st.write("- 계획적, 체계적")
-        st.write("- 결정을 선호")
-        st.write("- 마감 기한 중시")
+        st.write("- 계획적, 체계적\n- 결정을 선호\n- 마감 기한 중시")
         st.divider()
         st.write("**P (인식형) - Perceiving**")
-        st.write("- 유연하고 즉흥적")
-        st.write("- 선택지를 열어둠")
-        st.write("- 과정을 즐김")
+        st.write("- 유연하고 즉흥적\n- 선택지를 열어둠\n- 과정을 즐김")
 
 
-# ──────────────────────────────────────────────
-# 메인 앱
-# ──────────────────────────────────────────────
 def main():
     st.set_page_config(
         page_title="MBTI 성격 유형 테스트",
@@ -415,22 +336,17 @@ def main():
 
     init_session_state()
 
-    # 로그인 전
     if not st.session_state.logged_in:
         render_login()
         return
 
-    # 로그인 후: 사이드바 + 메인 콘텐츠
     render_sidebar()
 
-    # 메인 타이틀
     st.title("MBTI 성격 유형 테스트")
     st.caption(f"현재 사용자: {st.session_state.username} | 오늘: {datetime.date.today()}")
 
-    # 퀴즈 데이터 캐시 로드
     quiz_data = load_quiz_data()
 
-    # 메인 탭
     tab1, tab2, tab3 = st.tabs(["퀴즈", "결과", "MBTI 안내"])
 
     with tab1:
